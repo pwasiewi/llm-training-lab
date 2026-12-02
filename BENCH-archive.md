@@ -3681,3 +3681,46 @@ Reading:
 - Kintsugi is ahead where steps depend on each other (hard suite, horizon) and writes cleaner Polish prose.
 - The leader reads long prompts 1.5-1.7 times faster and finishes coding runs sooner.
 - The generation tok/s that bench_11 printed in this sweep come from ~10-token answers and are not used.
+
+## 2026-12-02 — Basalt 0.6.1 (Inkling 2 Mini, Gemma 4 packs) against the leader (night/q-basalt-1202.sh, 02:17 → 09:21, rc=0)
+
+Basalt is a Strata fork for Blackwell cards (C++/CUDA engine, Python server, one `.basalt` pack per model, a drafter
+inside each pack, on by default). Built from the `sci-misc/basalt-0.6.1` ebuild (Release, `-O3`), served through
+`aillama` with an engine adapter. Packs: `Inkling-2-Mini-NVFP4-MX8`, `Gemma-4-26B-A4B-it-NVFP4-F8`,
+`Gemma-4-12B-it-F8`; all with `--kv fp8`. Leader: `ornith15-128k-mc` (llama.cpp, Ornith-1.5-35B Q4_K_M, 128K).
+Quiet host after a reboot, desktop holds ~0.6 GB of VRAM. Depth arms at 64K context (leader 128K), two rounds, the
+second in reverse order; agent stages on `basalt-ink` at 128K.
+
+Prompt / generation tok/s (`bench_11`, client side, 512-token answers, mean of two rounds):
+
+| Arm | 1K | 8K | 24K | 49K | Planted fact |
+|---|---|---|---|---|---|
+| Inkling 2 Mini, drafter on | 2,589 / 190 | 7,699 / 198 | 8,064 / 185 (r2) | 7,460 / 175 | 8/8 |
+| Inkling 2 Mini, `--spec 0` | 3,051 / 131 | 8,243 / 129 | 8,432 / 123 (r1) | 7,714 / n/a | 8/8 |
+| Gemma 4 26B A4B, drafter on | 7,018 / 243 | 10,960 / 216 | 9,320 / 183 | 6,937 / 145 | 8/8 |
+| Gemma 4 26B A4B, `--spec 0` | 7,961 / 160 | 11,312 / 151 | 9,633 / 138 | 6,852 / 121 | 8/8 |
+| Gemma 4 12B (dense) | 7,336 / 136 | 7,047 / 134 | 5,459 / 123 | 4,005 / 111 | 8/8 |
+| Leader `ornith15-128k-mc` | 1,853 / 115 | 3,120 / 112 | 3,088 / 110 | 2,897 / 106 | 8/8 |
+
+Cells marked r1/r2 use one round: in the other the model stopped after 17 tokens and the rate is not a measurement
+(both Inkling `--spec 0` runs at 49K ended that way).
+
+| Check | Inkling 2 Mini on Basalt | Leader | Notes |
+|---|---|---|---|
+| Tool protocol (`bench_14`) | 6/6 | 6/6 | Gemma 26B and 12B on Basalt: 2/6 |
+| Agentic (`bench_05`, 12 tasks) | 12/12, 9 min | 12/12, 15 min | |
+| Workflow (`bench_07`, 3 runs) | all pass, 3 min | all pass, 6 min | |
+| Hard suite (`bench_12`, 3 runs x 9 tasks) | 26/27, 101 min | 23/27, 272 min | |
+
+`bench_12` misses. Inkling: `reconcile` run 3 (item `speed3x`, 7/8). Leader: `tracespec` run 3 (`midnight`, 9/10)
+and `ebuild` 0/3 (`ldflags` twice at 14/15, one run at 5/15). Inkling passed `ebuild` 3/3 at 15/15, the first
+model in the fleet to clear the ldflags trap.
+
+Reading:
+- Inkling 2 Mini on Basalt equals the leader on every pass/fail check, is ahead on the hard suite, reads prompts
+  2.5 times faster and writes 1.6-1.8 times faster; the hard suite takes 37 % of the leader's wall time.
+- The drafter is worth +45-55 % generation on Inkling and +20-50 % on Gemma 26B, for 3-10 % of prompt speed.
+- Gemma on Basalt cannot be an agent: every tool call leaves its string argument open
+  (`{"city":"Krakow Corresponds to Krakow, Poland. …`), with and without the drafter, on both packs.
+- Not measured: prompts above 49K, Aider, horizon (`bench_08`), Polish, VRAM after a 98K request. One night, one
+  session; the hard-suite gap (26 vs 23) rests on the leader's `ebuild` 0/3.
