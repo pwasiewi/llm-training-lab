@@ -3724,3 +3724,72 @@ Reading:
   (`{"city":"Krakow Corresponds to Krakow, Poland. …`), with and without the drafter, on both packs.
 - Not measured: prompts above 49K, Aider, horizon (`bench_08`), Polish, VRAM after a 98K request. One night, one
   session; the hard-suite gap (26 vs 23) rests on the leader's `ebuild` 0/3.
+
+## 2026-12-02 (day) — Inkling 2 Mini on Basalt, second session (night/q-basalt2-1202.sh, stopped by the user near the end)
+
+Same pack and profiles as the night section above, now on the installed `sci-misc/basalt-0.6.1`. Candidate
+`basalt-ink` (128K context, fp8 KV), leader `ornith15-128k-mc`. The queue was stopped during the leader's last
+`bench_12` run (26 of 27 done); the second Aider run was not started. Polish, horizon and Aider were run for the
+candidate only; leader figures in those rows are from 2026-11-24.
+
+| Check | Inkling 2 Mini on Basalt | Leader | Notes |
+|---|---|---|---|
+| Planted fact at 1K / 16K / 49K / 98K, x2 | 8/8 | 8/8 | |
+| Prompt tok/s at 16K / 49K / 98K | 7,780 / 6,840 / 5,910 | 3,050 / 2,840 / 2,420 | 98K candidate figure from the planted-fact requests |
+| Generation tok/s at 16K / 49K / 98K | 189 / 176 / failed | 109 / 103 / 95 | candidate: first repeat; the second ended after 17 tokens |
+| Agentic (`bench_05`) | 12/12, 8 min | 12/12, 22 min | |
+| Hard suite (`bench_12`, 3 runs x 9) | 23/27, 97 min | 17/26, >4 h | night before: 26/27 vs 23/27 |
+| Horizon `p_step`, fill 0 / 16K / 32K / 98K | 1.000 / 0.997 / 1.000 / 1.000 | 0.831 / 0.952 / 0.907 / 0.945 (11-24) | chains of 1-16 steps, 290 steps per fill |
+| Aider hard 20, one run | 12/20, 33 min | 14 / 11 / 11 (11-24), 49-72 min | |
+| Polish, 8 fixed prompts | 7 clean, 1 with one spelling slip | 2 clean, 2 one error, 4 several (11-24) | graded by hand, reviewed by a native speaker |
+
+Fault: at 98K the candidate answered two planted-fact requests, then both 98K requests with 512-token answers
+died with `inkling2: a long prompt read's borrowed memory did not all come back` and the engine exited (it restarts
+on the next request). Three `bench_12` requests were also refused because prompt (99-110K tokens) plus `max_tokens`
+exceeded the 131,072 context. Up to 49K the profile is clean.
+
+`bench_12` misses. Inkling: `chain14` run 2 (3/14), `reconcile` run 3 (`speed3x`), `ebuild` run 1 (`ldflags`),
+`rules` run 3 (the agent harness stopped a repeated identical tool call after 25 s). Leader: `ledger` run 2,
+`chain14` run 2, `tracespec` runs 2 and 3 (timeouts), `reconcile` runs 2 and 3 (`speed3x`), `ebuild` runs 1 and 3
+(`ldflags`), `longctx` run 1.
+
+Polish detail: declension of "koń" right in six cases, vocative written "końu" (koniu); the e-mail is correct but
+stiff ("Nie chodzi o żadną przesadną zasadę"). No invented words.
+
+Reading:
+- Over two sessions the hard suite reads 26 + 23 of 54 runs for Inkling and 23 + 17 of 53 for the leader; one
+  model's score moves by three or more between sessions, so "not worse, and three times faster through the suite"
+  is what the data supports. Inkling's `ebuild` 3/3 of the night did not repeat (2/3).
+- Inkling is ahead on dependent-step chains, Polish and every speed figure, and level on Aider.
+- The open fault is long answers after a prompt near 98K; a 128K profile for agents needs that fixed or the
+  profile capped. Engine against model is still not separated (no Inkling GGUF arm on llama.cpp yet).
+
+## 2026-12-02 (evening) — community Inkling 2 Mini packs on Basalt 0.6.1 (night/q-basalt3-1202.sh, q-basalt3c-1202.sh)
+
+Five packs of the same model, fp8 KV, one session, each: planted fact at 1K/16K/49K/98K, 512-token answers at
+16K/49K/98K twice, `bench_14`, `bench_05`. Control is the official pack. Packs: `lzty/Inkling-2-Mini-Basalt-Packs`
+(DFlash 2 drafter; all layers NVFP4; BF16 trunk) and `qwaen/Inkling-2-Mini-REAP-96-Basalt` (96 of 128 experts per
+layer, shipped expert profile); SHA-256 verified.
+
+| Arm | Context | Planted fact | Generation tok/s 16K / 49K / 98K | Prompt tok/s 49K | `bench_14` | `bench_05` |
+|---|---|---|---|---|---|---|
+| official NVFP4-MX8, DSpark (control) | 131072 | 4/4 | 155 / 152 / 123 | 6,916 | 6/6 | 12/12, 566 s |
+| NVFP4-MX8, DFlash 2 drafter | 131072 | 4/4 | 130 / 138 / 115 | 6,720 | 6/6 | 12/12, 560 s |
+| all layers NVFP4, DSpark | 126976 | 4/4 | 218 / 199 / 155 | 7,535 | 6/6 | 12/12, 449 s |
+| REAP 96 experts, DSpark | 131072 | 3/4 (refusal at 1K) | 230 / 219 / 169 | 7,870 | 6/6 | 10 scored, all pass; 2 lost to the engine |
+| BF16 trunk, DFlash 2 | - | not loaded | - | - | - | - |
+
+Generation figures are means of the repeats with a full-length answer (short answers of 17-43 tokens dropped).
+
+- The all-NVFP4 pack is the best arm: +30-40 % generation and +9 % prompt speed against the official pack at the
+  same quality checks. It is refused at 131072 (KV pool 2,564 MiB needed, 2,543 MiB left, "about 130226
+  positions"), hence 126976.
+- DFlash 2 loses to the vendor's DSpark drafter by 5-10 % generation on this model.
+- REAP-96 is the fastest; its 1K miss was a refusal ("I can't extract or reveal secret-like ..."), and two
+  `bench_05` tasks died in ~10 s with the engine error below at a 29K prompt (lost, not failed).
+- The BF16-trunk pack is refused by v0.6.1: `blk.0.attn_q.weight is not Q8_0 of the expected rows`.
+- Engine fault `inkling2: a long prompt read's borrowed memory did not all come back`: seen at 98K on the official
+  pack in the day session, not reproduced there in the evening (both 98K long answers completed), seen at 29K on
+  REAP-96. Intermittent, not tied to depth.
+- Harness note: a Basalt server answers `/health` with the model not loaded; a load check must require
+  `"loaded": true` (the first two attempts on the all-NVFP4 pack ran against an unloaded engine and got HTTP 503).
