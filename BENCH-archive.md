@@ -3873,3 +3873,27 @@ unless a count is given, so differences of one task are not a ranking.
   footnote, and the "wziąć / brać" prompt answered about Russian with Russian examples. Thinking was off.
 - Postponed: the three bench_12 tasks Qwen4 did not reach, and the whole replication pass of queue 6c.
   Results: `/mnt/cc/strata/basalt/v070/night1206/`.
+
+### Polish A/B the same night: why Qwen4 leaks foreign words (night/q-polish-ab-1207.sh, rc=0)
+
+Same 8 prompts per arm, automatic count of CJK + Cyrillic characters in the answers
+(`/mnt/cc/strata/basalt/v070/polish-ab-1207/`).
+
+| Arm | Qwen4-35B-A3B | Inkling 2 Mini |
+|---|---|---|
+| baseline, run 1 / run 2 | 14 / 0 | 0 / 0 |
+| thinking on | 0 | 0 |
+| temperature 0 | 60 (wziąć/brać answered about Russian) | 0 |
+| temperature 0.7, top-p 0.8, top-k 20 | 113 (same prompt, Russian again) | 0 |
+| Polish-only system prompt | 17 | 0 |
+| fp16 KV at 32K (`basalt-q4-kv16-32k`), run 1 / run 2 | 10 / 2 | not run |
+
+- **The first comparison was not like for like.** Inkling returns 300-2,600 characters of reasoning on every
+  answer even with `enable_thinking: false`; Qwen4 returns none. Inkling was thinking, Qwen4 was not.
+- With thinking on, Qwen4 has no foreign script and answers wziąć/brać about Polish. Its Polish is still weaker
+  than Inkling's: "koniiu", "na koniem", "o koni", "brać credit", a stray "ALSE" token.
+- Not the cause: the int8 KV cache (fp16 leaks too), temperature (0 and 0.7 both leak), a missing instruction
+  (the system prompt did not help). The leak is stochastic: two identical baseline runs gave 14 and 0.
+- Not tested: the 4-bit weight rounding (only the NVFP4 pack is on disk).
+- For Polish output on Qwen4: thinking on. Inkling stays the better Polish writer.
+
