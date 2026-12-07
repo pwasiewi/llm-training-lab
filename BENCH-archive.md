@@ -3836,3 +3836,35 @@ Queues `night/q-basalt5-1206.sh`, `5b`, `5c`, `4c` (all rc=0).
   Inkling all-NVFP4 planted fact 4/4, tools 6/6, generation 239-242 / 223-234 / 198-207 / 158-159 tok/s at
   1K/16K/49K/98K; Qwen4-35B-A3B int8 KV planted fact 4/4, generation 240-261 / 225-227 / 217-232 / 179-207,
   prompts ~16,000 tok/s. The fault is upstream issue 1535 (same cause found there by another user).
+
+## 2026-12-07 (night) — Basalt 0.7.0 full battery: Inkling 2 Mini and Qwen4-35B-A3B (night/q-basalt6a/6b/6c-1206.sh)
+
+Patched 0.7.0 as installed on 12-06, profiles `basalt-ink-nvfp4` and `basalt-q4`, 128K context, `--max-running 1`.
+Queue 6a (Inkling) ended rc=0 at 01:36. Queue 6b (Qwen4) was stopped by the user at 04:00 inside bench_12 (17 of
+27 runs done); queue 6c (replication: second bench_05, bench_12 and Aider runs) never started. One run per stage
+unless a count is given, so differences of one task are not a ranking.
+
+| Stage | Inkling 2 Mini (all-NVFP4) | Qwen4-35B-A3B |
+|---|---|---|
+| bench_14 tool protocol | 6/6 | 6/6 (template check skipped, `B14_ASSUME_TOOLS=1`) |
+| bench_05 agentic | 12/12 | 12/12, about half the wall time per task |
+| bench_07 workflow, 3 runs | 3/3 PASS, all 10 items 3/3 | 3/3 PASS, all 10 items 3/3 |
+| bench_08 horizon, p_step at fill 0 / 16K / 32K / 98K | 1.000 / 1.000 / 1.000 / 1.000 | 0.976 / 0.962 / 0.972 / 0.959 |
+| bench_13 Aider hard 20 | 12/20 (3 first try, 9 second) | 12/20 (4 first try, 8 second) |
+| bench_12 hard, 3 runs per task | 26/27; the miss is tracespec run 2 (3/10 items) | 16/17 done; the miss is chain14 run 2, a context overflow (110,776 prompt + 23,984 max tokens); ebuild, longctx, rules not run, reconcile run 3 cut off |
+| bench_11 generation tok/s at 1K / 16K / 49K / 98K | 222-241 / 227-229 / 192-194 / 148-158 | 275-287 / 228-265 / 260-263 / 225-243 |
+| bench_11 prompt tok/s at 16K / 49K / 98K | 8,500 / 7,500 / 6,200 | 16,700 / 17,300 / 17,100 |
+| planted fact at 49K and 98K | found | found |
+| VRAM after load / after deepest | 14,856 / 15,664 MiB | 15,362 / 15,066 MiB |
+
+- Both models pass everything the older benches can measure; neither bench_05 nor bench_07 separates them.
+- Qwen4 is the faster engine load: prompts about 2x Inkling, generation 1.2-1.5x, and it holds speed at 98K where
+  Inkling drops by a third. Its reconcile runs were slow all the same (721 s and 1,274 s against a 1,500 s limit),
+  so its agent loops there are long, not its tokens.
+- Inkling was exact on the dependent-step chain at every fill (290 steps per fill); Qwen4 slipped on 2-4 % of
+  steps, flat across fills. Inkling's early stages ran with about 1.8 GB of desktop VRAM in use, the later ones
+  with about 0.8 GB.
+- Qwen4's one bench_12 failure is the 128K window, not a wrong answer; Inkling's is a real miss on one run.
+- Polish answers (`polish-*.txt`) are collected and not graded.
+- Postponed: the three bench_12 tasks Qwen4 did not reach, and the whole replication pass of queue 6c.
+  Results: `/mnt/cc/strata/basalt/v070/night1206/`.
