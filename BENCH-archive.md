@@ -3865,6 +3865,11 @@ unless a count is given, so differences of one task are not a ranking.
   steps, flat across fills. Inkling's early stages ran with about 1.8 GB of desktop VRAM in use, the later ones
   with about 0.8 GB.
 - Qwen4's one bench_12 failure is the 128K window, not a wrong answer; Inkling's is a real miss on one run.
-- Polish answers (`polish-*.txt`) are collected and not graded.
+- Polish, 8 prompts, graded by the assistant and accepted by the user (2 clean, 1 usable with errors, 0 fail):
+  **Inkling 12/16, Qwen4 7/16.** Inkling: clean on the RAM text, the first translation, photosynthesis and the
+  declension of "koń"; small errors elsewhere ("Drogie Sąsiedzi", a garbled example sentence, "Zrob", "z stabilną").
+  Qwen4: no clean answer; Chinese or English words inside Polish text in 5 of 8 ("eagerly", "stored", two CJK
+  fragments, "wyłączeniebattery"), unrequested commentary on both translations, an invented form in the "koń"
+  footnote, and the "wziąć / brać" prompt answered about Russian with Russian examples. Thinking was off.
 - Postponed: the three bench_12 tasks Qwen4 did not reach, and the whole replication pass of queue 6c.
   Results: `/mnt/cc/strata/basalt/v070/night1206/`.
