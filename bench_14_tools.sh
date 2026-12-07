@@ -199,6 +199,9 @@ selftest() {
 # ---------------------------------------------------------------- run
 preflight() {  # -> prints the template verdict, returns 1 when tools are impossible
 	local props tools_in_template
+	# An engine that reports a template stub in /props (Basalt with Qwen4, 2026-12-06) reads as "no tools"
+	# here although it fills tool_calls: B14_ASSUME_TOOLS=1 skips the template check for such a server.
+	[[ ${B14_ASSUME_TOOLS:-0} == 1 ]] && { echo "preflight: template check skipped (B14_ASSUME_TOOLS=1)"; return 0; }
 	props=$(curl -s -m 20 "$URL/props") || { echo "preflight: no /props on $URL"; return 1; }
 	tools_in_template=$(python3 -I -c '
 import json,sys

@@ -3793,3 +3793,46 @@ Generation figures are means of the repeats with a full-length answer (short ans
   REAP-96. Intermittent, not tied to depth.
 - Harness note: a Basalt server answers `/health` with the model not loaded; a load check must require
   `"loaded": true` (the first two attempts on the all-NVFP4 pack ran against an unloaded engine and got HTTP 503).
+
+## 2026-12-06 — Basalt 0.7.0 quick tests (scratch build, not installed)
+
+Queues `night/q-basalt4-1206.sh` and `night/q-basalt4b-1206.sh`, both rc=0. Engine built unprivileged from the
+0.7.0 ebuild (`qwen4exp` on). Per arm: planted fact at 1K/16K/49K/98K, 1024-token answers at the same depths twice,
+tool protocol (bench_14). One run, a quick look and not a ranking.
+
+| Arm | Engine | Planted fact | Prompt tok/s 16K-98K | Generation tok/s 16K-98K | Tools |
+|---|---|---|---|---|---|
+| Inkling 2 Mini all-NVFP4, 126976, fp8 | 0.6.1 | 4/4 | 6,100-8,400 | 131-181 | 6/6 |
+| same pack | 0.7.0 | 4/4 | 4,300-5,800 | 63-100 | 0/6 |
+| Inkling 2 Mini official MX8, 131072, fp8 | 0.7.0 | 3/4 (1K missed) | 3,600-4,900 | 51-69 | 0/6 |
+| Qwen4-35B-A3B official pack, 131072, nvfp4 KV, DFlash 2 | 0.7.0 | 4/4 | 9,300-10,300 | 203-231 | not scored |
+| same, int8 KV | 0.7.0 | 4/4 | 14,600-17,000 | 203-234 | not scored |
+
+- Inkling on 0.7.0: plain chat is correct, but every request with a `tools` array and some short-prompt requests
+  return rows of `!` until max_tokens (the 700 tok/s rows at 1K are that output). Both packs, so the engine build,
+  not the pack. Deep prompts are also slower than on 0.6.1. Inkling stays on 0.6.1.
+- Qwen4: VRAM 15.4 GB after load at 128K; time to first token at 98K 6.0 s (int8) and 9.6 s (nvfp4); int8 KV reads
+  prompts about 60 % faster than nvfp4 at equal generation speed. A raw tool request returned a correct `tool_calls`
+  entry. bench_14 skipped its scenarios because Basalt reports a 46-byte template stub in `/props` for this model
+  (preflight false negative), so the 6-scenario score is owed.
+
+### 2026-12-06 (evening) — Inkling on Basalt 0.7.0: both faults explained, one patched
+
+Queues `night/q-basalt5-1206.sh`, `5b`, `5c`, `4c` (all rc=0).
+
+- **Slowdown = 64 slots.** 0.7.0 makes 64 slots from the KV pool and puts 5.2 GiB of weights on the card instead
+  of 7.2 GiB. `--max-running 1` restores it: 16K/49K prompt 8,531/7,589 tok/s and generation 173/200 tok/s
+  (0.6.1 the same day: 8,422/7,619 and 178/177; 0.7.0 default: 5,941/5,270 and 85/85).
+- **Rows of "!" = a bug in `src/models/inkling2/prompt.cpp` `routed()`**, also in upstream's release archive. With
+  experts in RAM a prompt chunk of 65-1024 tokens stages only the RAM experts it routes to; 0.7.0 maps the ids,
+  already slot values after `remap_ids()`, through the slot table a second time and stages the wrong experts.
+  Request matrix: prompts of 25-44 tokens fine, 110-1,020 fail (tools or not, drafter on or off, 1 or 64 slots),
+  1,039 and longer fine. Patch `basalt-0.7.0-inkling-routed-slots.patch` (::pwr) marks the ids directly as 0.6.1 did.
+- **Patched 0.7.0, `--max-running 1`:** matrix 14/14 sane on both packs and with 64 slots; all-NVFP4 pack planted
+  fact 4/4, tools 6/6, generation 230-237 / 220-235 / 200-208 / 160-163 tok/s at 1K/16K/49K/98K, prompts
+  8,600 / 7,620 / 6,290 tok/s at 16K/49K/98K; official MX8 pack 4/4, 6/6, 179-189 / 174-180 / 153 / 118-119.
+  Four 1024-token answers at 98K completed without the "borrowed memory" fault. Not installed (scratch build).
+- Installed the same evening (patched 0.7.0, profiles on `--max-running 1`), queue `night/q-basalt4d-1206.sh` rc=0:
+  Inkling all-NVFP4 planted fact 4/4, tools 6/6, generation 239-242 / 223-234 / 198-207 / 158-159 tok/s at
+  1K/16K/49K/98K; Qwen4-35B-A3B int8 KV planted fact 4/4, generation 240-261 / 225-227 / 217-232 / 179-207,
+  prompts ~16,000 tok/s. The fault is upstream issue 1535 (same cause found there by another user).
