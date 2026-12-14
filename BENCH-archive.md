@@ -3897,3 +3897,111 @@ Same 8 prompts per arm, automatic count of CJK + Cyrillic characters in the answ
 - Not tested: the 4-bit weight rounding (only the NVFP4 pack is on disk).
 - For Polish output on Qwen4: thinking on. Inkling stays the better Polish writer.
 
+
+## 2026-12-08 — Basalt PR #1820 `--kv-ssd` (3-tier KV cache) on Linux, Qwen4-35B-A3B
+
+Scratch build of the PR head 7f3da6da in `/mnt/cc/strata/basalt/pr1820` against the installed 0.7.0; four queues
+(`q-pr1820-kvssd`, `q-base070-kv`, `q-pr1820-lab`, `q-pr1820-x`), driver `kvtest.py` (two planted codes per
+prompt, temperature 0). Full notes: `linux-report.md` there.
+
+- Both parity programs pass on Linux (0 mismatches). One slot at 248K / 495K / 989K: both codes found, twice each.
+- On this 64 GB host the SSD tier is slower than K/V in RAM everywhere: prefill 8,965 / 7,368 / 5,044 tok/s against
+  11,305 / 10,751 / 7,913 on 0.7.0, decode 194 / 167 / 127 against 215 / 194 / 144. It frees 8 GB of RAM at 1M and
+  14 GB at six slots; no use for it here.
+- **Six slots x 95K with `--kv-ssd` lose the code at the start of every prompt: 30 of 30 slots in 5 runs.** Same
+  build without the flag 12/12, 0.7.0 12/12, one slot 2/2.
+- Emulated 8 GB card (`--vram-reserve-mib 8850`, peak 7.2-7.9 GB): 119K, 495K and 4 x 56K load and answer; 495K
+  prefill 923 tok/s with the SSD tier, 2,273 without.
+- Linux traps: default dir `/tmp` = tmpfs, no `O_DIRECT`. Copy-on-write on or off made no difference (btrfs).
+- Greedy output of this engine changes with the free VRAM at start (expert placement): compare runs only from one
+  session with a stable desktop.
+
+## 2026-12-08 — Qwen4-35B-A3B Basalt pack with Qwen's updated MTP weights (pack of 12-07 vs 12-06)
+
+Installed Basalt 0.7.0, `--max-context 131072 --kv int8 --max-running 1`, RTX 5070 Ti 16 GB. Six workloads,
+1,200 output tokens, temperature 0, thinking off, 3 repetitions per arm; decode tok/s from the engine's own
+per-request line. MTP arms ran old, new, new, old (two server starts per pack, 6 requests per cell); the other
+arms one start (3 per cell). Queue `/mnt/cc/strata/basalt/mtp1207/q-q4-mtp1207.sh`, rc=0.
+
+| Drafter | Pack | conv | json | prose | code | code rewrite | Polish essay |
+|---|---|---:|---:|---:|---:|---:|---:|
+| off (`--spec 0`) | old | 166 | 174 | 167 | 164 | 169 | 167 |
+| off (`--spec 0`) | new | 166 | 173 | 167 | 164 | 169 | 167 |
+| MTP (`--drafter mtp`) | old | 234 | 316 | 211 | 264 | 327 | 200 |
+| MTP (`--drafter mtp`) | new | 272 | 455 | 224 | 334 | 438 | 206 |
+| DFlash 2 (default) | old | 262 | 457 | 203 | 362 | 465 | 177 |
+| DFlash 2 (default) | new | 268 | 449 | 213 | 365 | 466 | 181 |
+
+- New MTP weights against the old: +16 % conversation, +44 % JSON, +6 % prose, +27 % code, +34 % code rewrite,
+  +3 % Polish. Drafter off and DFlash 2 are the same on both packs within run-to-run spread.
+- New MTP against DFlash 2 on the same pack: ahead on prose (+5 %) and Polish (+14 %), level on conversation and
+  JSON, behind on code (-8 %) and code rewrite (-6 %).
+- Output identity could not be checked: with `temperature: 0` every repetition of a prompt returned a different
+  text, also with the drafter off, so the request as sent is not greedy on this server.
+- Not run: the tool-protocol check (bench_14's preflight reads a llama-server chat template and skipped every
+  scenario on the raw Basalt URL).
+
+## 2026-12-10 — Basalt 0.7.2 (scratch build of the ::pwr ebuild) vs installed 0.7.0, before the host install
+
+Queue `night/q-basalt-ab072.sh` (rc=0), raw output `/mnt/cc/strata/basalt/ab072/out/`. Order old-new-new-old per
+model, temperature 0, thinking off, 6 workloads x 3 repetitions, 1200 tokens; profile flags of `basalt-ink-nvfp4`
+and `basalt-q4`.
+
+| Model | Engine | mean gen tok/s (2 arms) | tools (bench_14) | planted fact 1K/16K/49K |
+|---|---|---|---|---|
+| Inkling 2 Mini NVFP4 | 0.7.0 | 515 / 526 | 6/6 | 3/3 |
+| Inkling 2 Mini NVFP4 | 0.7.2 | 545 / 559 | 6/6 | 3/3 |
+| Qwen4-35B-A3B | 0.7.0 | 313 / 313 | 6/6 | 3/3 |
+| Qwen4-35B-A3B | 0.7.2 | 330 / 330 | 6/6 | 3/3 |
+
+- Inkling per workload, 0.7.0 -> 0.7.2: json 733 -> 920 (+25 %), prose 195 -> 218 (+12 %), edit about +4 %, conv
+  equal, code 650 -> 607 (-7 %), polish 284 -> 261 (-8 %). Qwen4: +3 to +8 % on every workload.
+- Output text differs between the versions (md5), identical between the two arms of one version.
+- VRAM placed: Inkling 7.5 GiB both; Qwen4 11.8 -> 12.0 GiB.
+- Qwen4 at depth (follow-up, 3 runs x 2 arms per engine, 400 tokens generated): steady prompt speed 16-17K tok/s
+  and generation 170-250 tok/s on both. Two differences on 0.7.2: the first 49K request after a server start
+  prefills at 10-11K tok/s against 14-16K (4 starts of 4), and the first ~10 tokens after a deep prompt come
+  slower (10-token answers: 40-115 against 105-255 tok/s).
+- `--script-filter auto` (0.7.2 only): speed unchanged, text identical to the unfiltered 0.7.2 arm; the Polish
+  essay had no foreign-script letters on any arm, so the filter's effect was not exercised.
+
+## 2026-12-11 — Basalt 0.7.3, Qwen4 STQ pack, llama.cpp b13171 with the re-implemented FA q-dequant patch
+
+- **Basalt 0.7.3 vs 0.7.2** (`night/q-basalt-ab073.sh`, `/mnt/cc/strata/basalt/ab073/out/`): tools 6/6 and planted
+  fact 3/3 on Inkling 2 Mini; Qwen4 5/6 once (invented city in "decline"), then 9 of 9 repeats 6/6 on both versions.
+  Mean generation within a few percent; the run was noisy (resolver probes beside it, repeated arms not identical).
+  Installed.
+- **Qwen4-35B-A3B STQ 3.000 bpw pack** (community) on 0.7.3: 128K and 256K load, tools 6/6, planted fact 3/3; mean
+  generation 323-341 tok/s vs 275-303 for the official NVFP4 pack in the same session; first 49K prompt 9.0K tok/s
+  vs 10.5-11.4K. Quality not judged.
+- **llama.cpp update gate** (`night/q-llama-update-1211.sh`, ornith15-128k-mc, 2 arms x 2 runs, generation tok/s):
+
+| Build | 1K | 16K | 49K |
+|---|---|---|---|
+| installed b12266 + patch | 115 | 113 | 104 |
+| b13171 + re-implemented patch | 128 | 124 | 115 |
+| b13171, patch off (`FA_Q_MMA_MIN=99`) | 130 | 122 | 101 |
+| b13171 plain | 132 | 118 | 99 |
+
+  Prompt speed 2.89K -> 2.95K tok/s at 49K. Planted fact 4/4 per arm, FLASH_ATTN_EXT 4820/4820 with quantized
+  kv_rows cases, bench_14 6/6, 0 Xid. Installed at 88405c1af; check on the installed build: 113-116 tok/s at 49K.
+
+- **`--n-cpu-moe` floors on b13171** (`night/q-tune-1211.sh` downward, `q-tune-1211b.sh` current+4 down to current;
+  49K planted fact, then 16K/49K mean of 3, cache MiB kept; desktop VRAM 2.19 GB, against ~1.4 GB on 10-30):
+
+| Profile | In models.conf | Lowest passing | tg 49K there | floor+2 | tg 49K at floor+2 |
+|---|---|---|---|---|---|
+| ornith15-128k-mc | 28 | 29 | 109.4 | 31 | 106.7 |
+| tiel-128k-mc | 29 | 30 | 94.6 | 32 | 92.5 |
+| gsq35-mc | 15 | 15 | 124.0 | 17 | 120.7 |
+| adq4-mc | 27 | 27 | 109.7 | 29 | 103.8 |
+| nex25u-mini-mc | 21 | 22 | 114.0 | 24 | 105.2 |
+| qwen36-128k-mc | 22 | 22 | 125.8 | 24 | 117.8 |
+| qwen38d-128k-mc | 26 | 27 | 109.1 | 29 | 102.2 |
+| nex25-mini-mc | 31 | 32 | 94.4 | 34 | 91.8 |
+
+  Below the lowest passing value: CUDA out of memory during the 49K request (`cudaGraphInstantiate`) one layer
+  down, "failed to allocate compute pp buffers" at load below that. Five profiles fail at their models.conf value
+  with this desktop load. gsq35-mc at 19 answered the planted fact wrong once, then right twice (not memory).
+  Build and desktop growth are not separated: ornith 28 passed 49K on both builds at ~1.95 GB desktop load.
+  models.conf not changed.
