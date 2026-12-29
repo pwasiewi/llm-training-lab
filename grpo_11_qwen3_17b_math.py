@@ -218,7 +218,7 @@ model, tokenizer = FastLanguageModel.from_pretrained(
     attn_implementation="flash_attention_2",
     device_map="auto",
     fast_inference=True,
-    gpu_memory_utilization=0.5,  # 16 GB shared with the desktop
+    gpu_memory_utilization=0.42,  # 16 GB shared with the desktop; 0.5 OOMs in the training step since the vllm v0.36.0rc1 stack (2026-12-22)
     max_lora_rank=lora_rank,
 )
 
