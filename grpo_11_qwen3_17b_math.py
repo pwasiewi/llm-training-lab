@@ -10,6 +10,7 @@
 # switched on by environment variables so that one run differs from the
 # previous one in exactly one knob:
 #
+#   GRPO_GMU=0.42          vLLM share of the card; 0.35 when the desktop holds ~2 GB
 #   GRPO_TAG=e0            run name -> outputs/lora-grpo-qwen3-17b-math-<tag>
 #   GRPO_G=4               num_generations (== generation_batch_size; 16 GB rule)
 #   GRPO_LOSS=bnpo         grpo | dr_grpo | dapo | bnpo | cispo | sapo (+ luspo/vespo, need GRPO_IS_LEVEL=sequence). NOT dapo by default: unsloth's
@@ -161,7 +162,7 @@ SMOKE        = _env("GRPO_SMOKE", 0, int) == 1
 RESUME       = _env("GRPO_RESUME", "0")
 DEVK         = _env("GRPO_DEVK", 0, int)
 STATS_EVERY  = _env("GRPO_STATS_EVERY", 50, int)
-RL.check_env({"GRPO_TAG", "GRPO_G", "GRPO_LOSS", "GRPO_BETA", "GRPO_SCALE", "GRPO_LR", "GRPO_ITERS",
+RL.check_env({"GRPO_TAG", "GRPO_GMU", "GRPO_G", "GRPO_LOSS", "GRPO_BETA", "GRPO_SCALE", "GRPO_LR", "GRPO_ITERS",
               "GRPO_EPS_HIGH", "GRPO_MAXLEN", "GRPO_MASK_TRUNC", "GRPO_LEVELS", "GRPO_PASS_FILTER",
               "GRPO_STEP", "GRPO_W_STEP", "GRPO_OVERLONG", "GRPO_AGG", "GRPO_VLLM_IS", "GRPO_CHUNK",
               "GRPO_ANOMALY", "GRPO_NANWATCH", "GRPO_LORA_ROLLOUT", "GRPO_MAX_STEPS", "GRPO_PRINT_EVERY",
@@ -218,7 +219,7 @@ model, tokenizer = FastLanguageModel.from_pretrained(
     attn_implementation="flash_attention_2",
     device_map="auto",
     fast_inference=True,
-    gpu_memory_utilization=0.42,  # 16 GB shared with the desktop; 0.5 OOMs in the training step since the vllm v0.36.0rc1 stack (2026-12-22)
+    gpu_memory_utilization=float(_env("GRPO_GMU", "0.42")),  # 16 GB shared with the desktop; 0.5 OOMs in the training step since the vllm v0.36.0rc1 stack (2026-12-22)
     max_lora_rank=lora_rank,
 )
 
