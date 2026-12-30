@@ -4005,3 +4005,27 @@ and `basalt-q4`.
   with this desktop load. gsq35-mc at 19 answered the planted fact wrong once, then right twice (not memory).
   Build and desktop growth are not separated: ornith 28 passed 49K on both builds at ~1.95 GB desktop load.
   models.conf not changed.
+
+## 2026-12-30 — Basalt 0.12.0 vs 0.7.3, and engines rebuilt on CUDA 13.5.1 (nvcc 13.4 -> 13.5)
+
+Queue `night/q-basalt-ab012.sh`, raw output `/mnt/cc/strata/basalt/ab012/out/`. Three builds in the order A B C C B A per model,
+temperature 0, 6 workloads x 3 repetitions per arm. ms per decode window is the engine's speed; tok/s also depends on how many
+drafted tokens the text lets through.
+
+| Model | Build | ms/window (2 arms) | tok/s | tools | planted fact |
+|---|---|---|---|---|---|
+| Qwen4-35B-A3B | 0.7.3, nvcc 13.4 | 10.08 / 10.06 | 325 / 319 | - | - |
+| Qwen4-35B-A3B | 0.7.3, nvcc 13.5 | 10.12 / 10.13 | 323 / 317 | 6/6 | 4/4 to 98K |
+| Qwen4-35B-A3B | 0.12.0 | 9.22 / 9.11 | 369 / 373 | 6/6 | 4/4 to 98K |
+| Inkling 2 Mini NVFP4 | 0.7.3, nvcc 13.4 | 12.35 / 12.47 | 209 / 208 | - | - |
+| Inkling 2 Mini NVFP4 | 0.7.3, nvcc 13.5 | 12.24 / 12.46 | 210 / 208 | 6/6 | 4/4 to 98K |
+| Inkling 2 Mini NVFP4 | 0.12.0 | 11.75 / 11.87 | 209 / 209 | 6/6 | 4/4 to 98K |
+| Gemma 4 26B A4B | 0.12.0 (64K context) | - | - | 6/6 | 3/3 to 49K |
+
+- 0.12.0 places about 130 MB more on the card for Qwen4. Gemma has no 0.7.3 arm.
+- **The first long request after a server start is slow on every build.** Five starts x five 7.5K-token requests per build
+  (Qwen4): first request 8.5-10.4K tok/s prompt and 13-15 ms/window, later ones 16.4-18.2K and 9-11 ms, the same for nvcc 13.4
+  and 13.5. A probe that sends one long request after a start swings between 210 and 360 tok/s: it cannot compare builds.
+- llamampere 0.6.4 (Ornith 9B Q8_0, A B B A, prompt caches off): nvcc 13.4 17.54 / 18.23 ms per round, 208 / 200 tok/s; nvcc 13.5
+  16.71 / 16.76 ms, 219 / 218 tok/s. Its prompt cache on disk survives restarts: use `--cache-ram 0 --no-cache-disk` in a benchmark.
+- Single probes only: Kintsugi 127 -> 129 tok/s, Strata 29.5 -> 29.2 ms per window.
